@@ -13,14 +13,16 @@
  */
 import { createGMPlugin } from './vendor/gm-plugin-web-sdk.esm.js';
 import {
+  buildInboxLines,
+  clampWindow,
   deckUrl,
-  formatChat,
   hasMath,
   messagesUrl,
   normalizeBase,
   normalizeUser,
   paginate,
   parseDeck,
+  scrollWindow,
   parseDeckResponse,
   parseMessageFrame,
   parseMessages,
@@ -64,6 +66,7 @@ const ui = {
   tgChat: element('#tg-chat'),
   tgEnabled: element('#tg-enabled'),
   tgChip: element('#tg-chip'),
+  dismissSec: element('#dismiss-sec'),
   bridgeChip: element('#bridge-chip'),
   liveChip: element('#live-chip'),
   deck: element('#stat-deck'),
@@ -83,6 +86,13 @@ const state = {
   index: 0,
   messages: [],
   tgMessages: [],
+  inboxLines: [],
+  inboxStart: 0,
+  inboxHasMore: false,
+  inboxCutoff: 0,
+  lastInboxAt: 0,
+  pendingStart: null,
+  dismissSec: 20,
   chatLines: [],
   live: false,
   error: '',
@@ -259,11 +269,75 @@ function applyDeck(pages, source) {
   drawSoon();
 }
 
+const CHAT_COLS = 66;
+
+/**
+ * Merge both feeds, keep the newest messages, wrap them into one line stream,
+ * and show a 4-line window that the scroll timer advances. Messages older than
+ * the last auto-dismiss are filtered so the REST inbox poll cannot resurrect
+ * them.
+ */
 function rebuildChat() {
   const merged = [...state.messages, ...state.tgMessages]
+    .filter((m) => (m.ts ?? 0) > state.inboxCutoff)
     .sort((a, b) => a.ts - b.ts)
     .slice(-MAX_MESSAGES);
-  state.chatLines = formatChat(merged, CHAT_LINES);
+  state.inboxLines = buildInboxLines(merged, CHAT_COLS);
+  if (state.pendingStart !== null) {
+    // Show the first line of the new content, then let the ticker scroll down.
+    state.inboxStart = Math.min(state.pendingStart, Math.max(0, state.inboxLines.length - CHAT_LINES));
+    state.pendingStart = null;
+  }
+  const window = clampWindow(state.inboxLines, state.inboxStart, CHAT_LINES);
+  state.inboxStart = window.start;
+  state.inboxHasMore = window.more;
+  state.chatLines = window.lines;
+}
+
+function noteInboxActivity() {
+  state.lastInboxAt = Date.now();
+}
+
+function sameMessages(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].ts !== b[i].ts || a[i].text !== b[i].text) return false;
+  }
+  return true;
+}
+
+function dismissInbox() {
+  state.messages = [];
+  state.tgMessages = [];
+  state.inboxLines = [];
+  state.chatLines = [];
+  state.inboxStart = 0;
+  state.inboxHasMore = false;
+  state.inboxCutoff = Date.now();
+  renderPhone();
+  drawSoon();
+  log('INBOX cleared');
+}
+
+let inboxTimer;
+function startInboxTimer() {
+  clearInterval(inboxTimer);
+  inboxTimer = setInterval(() => {
+    if (state.inboxHasMore) {
+      const window = scrollWindow(state.inboxLines, state.inboxStart, CHAT_LINES);
+      state.inboxStart = window.start;
+      state.inboxHasMore = window.more;
+      state.chatLines = window.lines;
+      noteInboxActivity();               // reading time counts as activity
+      renderPhone();
+      drawSoon();
+      return;
+    }
+    if (state.dismissSec > 0 && state.chatLines.length &&
+        Date.now() - state.lastInboxAt > state.dismissSec * 1000) {
+      dismissInbox();
+    }
+  }, 2000);
 }
 
 function addMessage(message) {
@@ -273,13 +347,19 @@ function addMessage(message) {
   state.messages = [...state.messages, { from: message.from, text: message.text, ts: message.ts }]
     .sort((a, b) => a.ts - b.ts)
     .slice(-MAX_MESSAGES);
+  state.pendingStart = state.inboxLines.length;
+  noteInboxActivity();
   rebuildChat();
   renderPhone();
   drawSoon();
 }
 
 function setMessages(list) {
-  state.messages = list.slice(-MAX_MESSAGES);
+  const next = list.slice(-MAX_MESSAGES);
+  if (sameMessages(state.messages, next)) return;   // the REST poll must not refresh activity
+  state.messages = next;
+  state.pendingStart = state.inboxLines.length;
+  noteInboxActivity();
   rebuildChat();
   renderPhone();
   drawSoon();
@@ -351,6 +431,8 @@ function startTelegram() {
         if (nextOffset) tgOffset = nextOffset;
         if (messages.length) {
           state.tgMessages = [...state.tgMessages, ...messages].slice(-MAX_MESSAGES);
+          state.pendingStart = state.inboxLines.length;
+          noteInboxActivity();
           rebuildChat();
           renderPhone();
           drawSoon();
@@ -495,6 +577,7 @@ async function loadPrefs() {
       state.tg.chat = String(prefs.telegram.chat ?? '');
       state.tg.enabled = Boolean(prefs.telegram.enabled);
     }
+    if (Number.isFinite(prefs.dismissSec)) state.dismissSec = Math.max(0, Math.min(3600, prefs.dismissSec));
   }
   ui.server.value = state.base;
   ui.username.value = state.user;
@@ -503,6 +586,7 @@ async function loadPrefs() {
   ui.tgToken.value = state.tg.token;
   ui.tgChat.value = state.tg.chat;
   ui.tgEnabled.checked = state.tg.enabled;
+  ui.dismissSec.value = String(state.dismissSec);
 }
 
 async function savePrefs() {
@@ -511,6 +595,7 @@ async function savePrefs() {
     user: state.user,
     split: state.split,
     renderMode: state.renderMode,
+    dismissSec: state.dismissSec,
     telegram: { token: state.tg.token, chat: state.tg.chat, enabled: state.tg.enabled },
   };
   writeLocalPrefs(prefs);
@@ -577,6 +662,7 @@ async function boot() {
   wireLifecycle();
   connect();
   startTelegram();
+  startInboxTimer();
 }
 
 // ---------------------------------------------------------------------------
@@ -595,6 +681,7 @@ function applySettings() {
   state.tg.token = ui.tgToken.value.trim();
   state.tg.chat = ui.tgChat.value.trim();
   state.tg.enabled = ui.tgEnabled.checked;
+  state.dismissSec = Math.max(0, Math.min(3600, Number(ui.dismissSec.value) || 0));
 
   void savePrefs();
   connect();

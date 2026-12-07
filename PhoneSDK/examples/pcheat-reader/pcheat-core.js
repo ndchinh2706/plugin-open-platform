@@ -104,6 +104,38 @@ export function parseMessageFrame(frame) {
   return { from: String(m.from ?? ''), to: String(m.to ?? ''), text: m.text, ts: Number(m.ts) || 0 };
 }
 
+/** Wrap every message into one flat line stream (for the INBOX ticker). */
+export function buildInboxLines(messages, cols = 66) {
+  const lines = [];
+  for (const message of messages) {
+    const body = String(message.text ?? '').replace(/\s+/g, ' ').trim();
+    const label = message.from ? `${message.from}: ` : '';
+    lines.push(...wrapLine(label + body, cols));
+  }
+  return lines;
+}
+
+/** One ticker step: advance the window by one line (clamped at the end). */
+export function scrollWindow(lines, start, size) {
+  return clampWindow(lines, start + 1, size);
+}
+
+/**
+ * Visible window of `size` lines, clamped. `more` is true while lines remain
+ * below the window (the ticker can still scroll down); `atEnd` is true once the
+ * window reaches the newest line.
+ */
+export function clampWindow(lines, start, size) {
+  const maxStart = Math.max(0, lines.length - size);
+  const clamped = Math.min(Math.max(0, start), maxStart);
+  return {
+    lines: lines.slice(clamped, clamped + size),
+    start: clamped,
+    more: clamped < maxStart,
+    atEnd: clamped >= maxStart,
+  };
+}
+
 /**
  * Collapse messages into at most `maxLines` lines, newest kept. Whole
  * messages are preferred; a message that alone overflows keeps its tail so the

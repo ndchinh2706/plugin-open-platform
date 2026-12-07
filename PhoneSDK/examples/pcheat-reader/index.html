@@ -41,6 +41,8 @@
         <label class="field-label" for="tg-chat">Chat ID (để trống = mọi chat bot thấy)</label>
         <input id="tg-chat" type="text" spellcheck="false" autocomplete="off" placeholder="123456789">
         <label class="check-line"><input id="tg-enabled" type="checkbox"> Bật INBOX Telegram (long-poll)</label>
+        <label class="field-label" for="dismiss-sec">INBOX tự xoá sau (giây, 0 = tắt)</label>
+        <input id="dismiss-sec" type="number" min="0" max="3600" step="5" value="20">
         <div class="actions">
           <button id="apply" class="primary" type="button">Kết nối</button>
           <button id="refresh" type="button">Refresh</button>

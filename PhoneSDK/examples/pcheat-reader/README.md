@@ -62,8 +62,15 @@ human messages from that chat land in the INBOX pane. No server relay needed.
   the token must stay server-side, use `POST /api/message` from a relay instead
   and leave Telegram disabled here.
 
-Messages from both sources are merged, sorted by timestamp, and the newest four
-lines are drawn.
+Messages from both sources are merged, sorted by timestamp, and fed to the
+INBOX ticker:
+
+- A new message starts the window at the **first line of that message**, so a
+  long message is read from the top.
+- While lines remain below the window, it scrolls down **one line every 2 s**.
+- After the window reaches the newest line, `INBOX tự xoá sau` seconds of
+  inactivity clear the pane (default 20 s, `0` disables). The pcheat REST poll
+  cannot bring cleared messages back: a cutoff timestamp filters them.
 
 ## LaTeX (bitmap mode)
 

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  buildInboxLines,
+  clampWindow,
   deckUrl,
   formatChat,
   gray4Pack,
@@ -17,6 +19,7 @@ import {
   normalizeBotToken,
   parseRuns,
   parseTelegramUpdates,
+  scrollWindow,
   statusLine,
   telegramUpdatesUrl,
   tileRanges,
@@ -142,6 +145,34 @@ test('formatChat wraps and keeps the newest lines', () => {
   assert.deepEqual(formatChat(messages, 4, 20), ['a: first message', 'b: second message', 'that is longer']);
   assert.deepEqual(formatChat(messages, 1, 20), ['…that is longer']);
   assert.deepEqual(formatChat([], 4), []);
+});
+
+test('buildInboxLines + clampWindow drive the auto-scrolling INBOX', () => {
+  const messages = [
+    { from: 'a', text: 'one', ts: 1 },
+    { from: 'b', text: 'two', ts: 2 },
+    { from: 'c', text: 'three', ts: 3 },
+    { from: 'd', text: 'four', ts: 4 },
+    { from: 'e', text: 'five', ts: 5 },
+  ];
+  const lines = buildInboxLines(messages, 40);
+  assert.deepEqual(lines, ['a: one', 'b: two', 'c: three', 'd: four', 'e: five']);
+  assert.deepEqual(clampWindow(lines, 99, 4), {
+    lines: ['b: two', 'c: three', 'd: four', 'e: five'], start: 1, more: false, atEnd: true,
+  });
+  assert.deepEqual(clampWindow(lines, 0, 4), {
+    lines: ['a: one', 'b: two', 'c: three', 'd: four'], start: 0, more: true, atEnd: false,
+  });
+  assert.deepEqual(clampWindow(['x'], 5, 4), { lines: ['x'], start: 0, more: false, atEnd: true });
+
+  // Ticker steps: advance while lines remain, then stop at the newest line.
+  const first = scrollWindow(lines, 0, 4);
+  assert.equal(first.start, 1);
+  assert.equal(first.more, false);
+  assert.equal(first.atEnd, true);
+  const stuck = scrollWindow(lines, first.start, 4);
+  assert.equal(stuck.start, first.start);
+  assert.equal(stuck.more, false);
 });
 
 test('formatChat marks a message that had to be cut', () => {
