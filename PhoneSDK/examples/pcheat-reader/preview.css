@@ -1,0 +1,4 @@
+body { margin: 0; background: #111; color: #9f9; font: 13px ui-monospace, Menlo, monospace; }
+.wrap { padding: 14px; }
+canvas { width: 1200px; height: 700px; image-rendering: pixelated; border: 1px solid #2a2a2a; }
+#caption { margin-top: 8px; white-space: pre-wrap; }

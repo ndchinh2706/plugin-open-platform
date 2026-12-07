@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://pt.nguyenchinh.dev wss://pt.nguyenchinh.dev; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
+    <title>pcheat Reader</title>
+    <link rel="stylesheet" href="./style.css">
+    <script src="./vendor/mathjax/config.js"></script>
+    <script src="./vendor/mathjax/tex-svg.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">PCHEAT</p>
+        <h1>Live deck reader</h1>
+      </div>
+      <div class="chips">
+        <span id="bridge-chip" class="chip">Bridge…</span>
+        <span id="live-chip" class="chip">Offline</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="panel">
+        <h2>Kết nối</h2>
+        <label class="field-label" for="server">Server</label>
+        <input id="server" type="text" spellcheck="false" autocomplete="off" placeholder="https://pt.nguyenchinh.dev">
+        <label class="field-label" for="username">Username (deck)</label>
+        <input id="username" type="text" spellcheck="false" autocomplete="off" placeholder="ndc">
+        <label class="field-label" for="render-mode">Hiển thị</label>
+        <select id="render-mode">
+          <option value="auto">Auto — LaTeX khi có $…$</option>
+          <option value="latex">LaTeX — luôn rasterize</option>
+          <option value="text">Chữ — font firmware</option>
+        </select>
+        <label class="check-line"><input id="split" type="checkbox" checked> Chia màn hình: INBOX ở trên, deck ở dưới</label>
+        <div class="actions">
+          <button id="apply" class="primary" type="button">Kết nối</button>
+          <button id="refresh" type="button">Refresh</button>
+        </div>
+        <p class="hint">
+          Kính: single = trang sau · double = trang trước · long = refresh.
+          Nghiêng trái/phải = trước/sau. Gật đầu = refresh.
+        </p>
+        <dl class="stats">
+          <div><dt>Deck</dt><dd id="stat-deck">0 pages</dd></div>
+          <div><dt>Screen</dt><dd id="stat-screen">0 / 0</dd></div>
+          <div><dt>Nguồn</dt><dd id="stat-source">—</dd></div>
+        </dl>
+        <div class="chat-box">
+          <span class="chat-head">INBOX</span>
+          <pre id="chat-preview">(trống)</pre>
+        </div>
+      </section>
+
+      <section class="panel hud-panel">
+        <div class="hud-head">
+          <span>Glasses preview</span>
+          <span id="hud-status">pcheat</span>
+        </div>
+        <pre id="hud-preview" class="hud"></pre>
+        <div class="hud-nav">
+          <button id="prev" type="button">← Prev</button>
+          <button id="next" type="button">Next →</button>
+        </div>
+      </section>
+
+      <section class="panel log-panel">
+        <h2>Log</h2>
+        <pre id="log"></pre>
+      </section>
+    </main>
+
+    <script type="module" src="./plugin.js"></script>
+  </body>
+</html>

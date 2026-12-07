@@ -16,6 +16,7 @@ for (const plugin of [
   'examples/fighter-controller',
   'examples/life-desk',
   'examples/novel-reader',
+  'examples/pcheat-reader',
   'examples/talking-pet',
 ]) {
   const vendorDirectory = resolve(repositoryRoot, plugin, 'vendor');
