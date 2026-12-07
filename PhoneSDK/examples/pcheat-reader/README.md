@@ -44,10 +44,26 @@ the bitmap path and the firmware text objects.
 - Reconnect: WS with 250 ms → 10 s backoff, REST poll every 15 s while the
   socket is down. The last good deck stays on screen.
 
-**Telegram:** the pane shows pcheat inbox messages. A Telegram bot/relay is not
-part of this plugin — it must `POST /api/message {from,to,text}` (or `PATCH
-/api/deck/:u {mcq}`) to make messages/answers appear here. That server-side
-relay is a separate piece.
+### Telegram INBOX
+
+The plugin can also long-poll the **Telegram Bot API directly** (the same
+approach as the Rokid `TelegramClientRokid` / TelegramGlasses app): enter a bot
+token and optionally a chat ID in the phone UI, tick `Bật INBOX Telegram`, and
+human messages from that chat land in the INBOX pane. No server relay needed.
+
+- URL: `GET https://api.telegram.org/bot<token>/getUpdates?offset=…` — a simple
+  request, so there is no CORS preflight; the Bot API answers `Access-Control-
+  Allow-Origin: *`.
+- Bots are filtered out, empty text is ignored, and a chat ID narrows delivery.
+- One consumer per bot: if another client (e.g. the Rokid app) polls the same
+  token, Telegram returns 409 and the chip shows `TG bot bận` — use a second bot
+  or stop the other client.
+- The token is stored in the plugin's storage on the phone (personal use). If
+  the token must stay server-side, use `POST /api/message` from a relay instead
+  and leave Telegram disabled here.
+
+Messages from both sources are merged, sorted by timestamp, and the newest four
+lines are drawn.
 
 ## LaTeX (bitmap mode)
 
@@ -98,7 +114,7 @@ node tools/run-browser-studio.mjs --plugin examples/pcheat-reader
 
 Approve `display`, `device.events` (button, imuGesture, connection) and
 `network` in the Studio authorization panel. `storage` is optional and only
-remembers server/user/layout.
+remembers server/user/layout/Telegram settings.
 
 ### Preview the HUD without glasses
 
@@ -127,7 +143,7 @@ Default `https://pt.nguyenchinh.dev`, user `ndc` (editable, persisted). The CSP
 in `index.html` allows network access **only** to those origins:
 
 ```text
-connect-src 'self' https://pt.nguyenchinh.dev wss://pt.nguyenchinh.dev
+connect-src 'self' https://pt.nguyenchinh.dev wss://pt.nguyenchinh.dev https://api.telegram.org
 ```
 
 Add another host's `https://` and `wss://` origins if you point the plugin

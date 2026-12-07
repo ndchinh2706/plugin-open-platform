@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://pt.nguyenchinh.dev wss://pt.nguyenchinh.dev; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://pt.nguyenchinh.dev wss://pt.nguyenchinh.dev https://api.telegram.org; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
     <title>pcheat Reader</title>
     <link rel="stylesheet" href="./style.css">
     <script src="./vendor/mathjax/config.js"></script>
@@ -18,6 +18,7 @@
       <div class="chips">
         <span id="bridge-chip" class="chip">Bridge…</span>
         <span id="live-chip" class="chip">Offline</span>
+        <span id="tg-chip" class="chip">TG off</span>
       </div>
     </header>
 
@@ -35,6 +36,11 @@
           <option value="text">Chữ — font firmware</option>
         </select>
         <label class="check-line"><input id="split" type="checkbox" checked> Chia màn hình: INBOX ở trên, deck ở dưới</label>
+        <label class="field-label" for="tg-token">Telegram bot token (nhận tin trực tiếp)</label>
+        <input id="tg-token" type="password" spellcheck="false" autocomplete="off" placeholder="123456789:AA…">
+        <label class="field-label" for="tg-chat">Chat ID (để trống = mọi chat bot thấy)</label>
+        <input id="tg-chat" type="text" spellcheck="false" autocomplete="off" placeholder="123456789">
+        <label class="check-line"><input id="tg-enabled" type="checkbox"> Bật INBOX Telegram (long-poll)</label>
         <div class="actions">
           <button id="apply" class="primary" type="button">Kết nối</button>
           <button id="refresh" type="button">Refresh</button>

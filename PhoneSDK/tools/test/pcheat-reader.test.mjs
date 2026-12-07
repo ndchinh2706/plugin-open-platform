@@ -14,8 +14,11 @@ import {
   parseDeckResponse,
   parseMessageFrame,
   parseMessages,
+  normalizeBotToken,
   parseRuns,
+  parseTelegramUpdates,
   statusLine,
+  telegramUpdatesUrl,
   tileRanges,
   tokenizeRuns,
   wrapLine,
@@ -187,6 +190,34 @@ test('tileRanges covers the frame in bounded rows', () => {
     { y: 176, height: 88 },
     { y: 264, height: 86 },
   ]);
+});
+
+test('bot token is validated and encoded into a simple GET', () => {
+  const token = '123456789:AAETBqipTX8iNkEgv00cco9gslFNxytpxiM';
+  assert.equal(normalizeBotToken(token), token);
+  assert.equal(normalizeBotToken('not-a-token'), '');
+  const url = telegramUpdatesUrl(token, 7, 20);
+  assert.ok(url.startsWith('https://api.telegram.org/bot'));
+  assert.match(url, /offset=7/);
+  assert.match(url, /timeout=20/);
+  assert.match(url, /allowed_updates=%5B%22message%22%5D/);
+  assert.equal(telegramUpdatesUrl('bad', 0), '');
+});
+
+test('parseTelegramUpdates filters bots, empty text and other chats', () => {
+  const body = {
+    ok: true,
+    result: [
+      { update_id: 10, message: { text: 'hello', date: 100, from: { username: 'qa' }, chat: { id: 42 } } },
+      { update_id: 11, message: { text: '', date: 101, chat: { id: 42 } } },
+      { update_id: 12, message: { text: 'from bot', date: 102, from: { is_bot: true }, chat: { id: 42 } } },
+      { update_id: 13, message: { text: 'other chat', date: 103, from: { first_name: 'X' }, chat: { id: 99 } } },
+    ],
+  };
+  const parsed = parseTelegramUpdates(body, '42');
+  assert.deepEqual(parsed.messages, [{ from: 'tg:qa', text: 'hello', ts: 100_000 }]);
+  assert.equal(parsed.nextOffset, 14);
+  assert.equal(parseTelegramUpdates({ ok: false }).messages.length, 0);
 });
 
 test('statusLine reports position, page and connection state', () => {

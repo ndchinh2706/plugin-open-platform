@@ -48,6 +48,45 @@ export function messagesUrl(base, user, limit = 6, bust = Date.now()) {
   return `${normalizeBase(base)}/api/messages/${encodeURIComponent(user)}?limit=${limit}&t=${bust}`;
 }
 
+// --- Telegram Bot API (same long-poll the Rokid TelegramGlasses app uses) ----
+export function normalizeBotToken(raw) {
+  const token = String(raw ?? '').trim();
+  return /^\d{6,}:[A-Za-z0-9_-]{20,}$/.test(token) ? token : '';
+}
+
+/** Simple GET (no custom headers -> no CORS preflight; Bot API sends `*`). */
+export function telegramUpdatesUrl(token, offset = 0, timeout = 20) {
+  const bot = normalizeBotToken(token);
+  if (!bot) return '';
+  return `https://api.telegram.org/bot${bot}/getUpdates?offset=${offset}&timeout=${timeout}` +
+    `&allowed_updates=${encodeURIComponent('["message"]')}`;
+}
+
+/**
+ * getUpdates body -> { messages:[{from,text,ts}], nextOffset }.
+ * Skips bots, empty text and (when set) other chats; `chatId` may be empty to
+ * accept any chat the bot sees.
+ */
+export function parseTelegramUpdates(json, chatId = '') {
+  if (!json || json.ok !== true || !Array.isArray(json.result)) return { messages: [], nextOffset: null };
+  const want = String(chatId ?? '').trim();
+  const messages = [];
+  let maxId = null;
+  for (const update of json.result) {
+    const id = Number(update?.update_id);
+    if (Number.isFinite(id)) maxId = Math.max(maxId ?? 0, id);
+    const message = update?.message;
+    if (!message || typeof message.text !== 'string') continue;
+    const text = message.text.trim();
+    if (!text) continue;
+    if (message.from && message.from.is_bot) continue;
+    if (want && String(message.chat?.id ?? '') !== want) continue;
+    const from = message.from?.username || message.from?.first_name || message.chat?.username || String(message.chat?.id ?? '?');
+    messages.push({ from: `tg:${from}`, text, ts: Number(message.date ?? 0) * 1000 });
+  }
+  return { messages, nextOffset: maxId === null ? null : maxId + 1 };
+}
+
 /** {ok:true, messages:[…]} -> newest-last list of {from,text,ts}. */
 export function parseMessages(json) {
   if (!json || typeof json !== 'object' || json.ok !== true || !Array.isArray(json.messages)) return null;

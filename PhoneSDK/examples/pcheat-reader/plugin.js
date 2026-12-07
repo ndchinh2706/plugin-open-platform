@@ -23,7 +23,10 @@ import {
   parseDeckResponse,
   parseMessageFrame,
   parseMessages,
+  parseTelegramUpdates,
+  normalizeBotToken,
   statusLine,
+  telegramUpdatesUrl,
   TEXT_COLS,
   TEXT_ROWS_FULL,
   TEXT_ROWS_SPLIT,
@@ -56,6 +59,10 @@ const ui = {
   next: element('#next'),
   split: element('#split'),
   renderMode: element('#render-mode'),
+  tgToken: element('#tg-token'),
+  tgChat: element('#tg-chat'),
+  tgEnabled: element('#tg-enabled'),
+  tgChip: element('#tg-chip'),
   bridgeChip: element('#bridge-chip'),
   liveChip: element('#live-chip'),
   deck: element('#stat-deck'),
@@ -74,12 +81,14 @@ const state = {
   screens: [],
   index: 0,
   messages: [],
+  tgMessages: [],
   chatLines: [],
   live: false,
   error: '',
   bridgeReady: false,
   split: true,
   renderMode: 'auto',
+  tg: { token: '', chat: '', enabled: false, status: 'off' },
 };
 
 let gm;
@@ -249,6 +258,13 @@ function applyDeck(pages, source) {
   drawSoon();
 }
 
+function rebuildChat() {
+  const merged = [...state.messages, ...state.tgMessages]
+    .sort((a, b) => a.ts - b.ts)
+    .slice(-MAX_MESSAGES);
+  state.chatLines = formatChat(merged, CHAT_LINES);
+}
+
 function addMessage(message) {
   if (!message || (message.to && message.to !== state.user)) return;
   const key = `${message.ts}|${message.from}|${message.text}`;
@@ -256,14 +272,14 @@ function addMessage(message) {
   state.messages = [...state.messages, { from: message.from, text: message.text, ts: message.ts }]
     .sort((a, b) => a.ts - b.ts)
     .slice(-MAX_MESSAGES);
-  state.chatLines = formatChat(state.messages, CHAT_LINES);
+  rebuildChat();
   renderPhone();
   drawSoon();
 }
 
 function setMessages(list) {
   state.messages = list.slice(-MAX_MESSAGES);
-  state.chatLines = formatChat(state.messages, CHAT_LINES);
+  rebuildChat();
   renderPhone();
   drawSoon();
 }
@@ -282,6 +298,70 @@ function step(delta) {
 // ---------------------------------------------------------------------------
 function safeJson(text) {
   try { return JSON.parse(text); } catch { return null; }
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ---------------------------------------------------------------------------
+// Telegram Bot API long-poll (same approach as the Rokid TelegramGlasses app).
+// One consumer per bot: if another client polls the same token, Telegram answers
+// 409 and the chip shows "bot bận".
+// ---------------------------------------------------------------------------
+let tgRun = 0;
+let tgAbort;
+let tgOffset = 0;
+
+function setTgStatus(text, kind) {
+  state.tg.status = text;
+  setChip(ui.tgChip, `TG ${text}`, kind);
+}
+
+function stopTelegram() {
+  tgRun += 1;
+  try { tgAbort?.abort(); } catch { /* ignore */ }
+  tgAbort = undefined;
+}
+
+function startTelegram() {
+  stopTelegram();
+  tgOffset = 0;
+  if (!state.tg.enabled) { setTgStatus('off', null); return; }
+  const token = normalizeBotToken(state.tg.token);
+  if (!token) { setTgStatus('token?', 'bad'); return; }
+
+  const run = tgRun;
+  setTgStatus('wait', null);
+  void (async () => {
+    while (run === tgRun) {
+      const url = telegramUpdatesUrl(token, tgOffset, 20);
+      try {
+        tgAbort = new AbortController();
+        const response = await fetch(url, { cache: 'no-store', signal: tgAbort.signal });
+        const body = await response.json().catch(() => null);
+        if (run !== tgRun) return;
+        if (!body?.ok) {
+          const description = String(body?.description ?? `HTTP ${response.status}`);
+          setTgStatus(/conflict/i.test(description) ? 'bot bận' : 'lỗi', 'bad');
+          log(`Telegram: ${description}`);
+          await sleep(5000);
+          continue;
+        }
+        const { messages, nextOffset } = parseTelegramUpdates(body, state.tg.chat);
+        if (nextOffset) tgOffset = nextOffset;
+        if (messages.length) {
+          state.tgMessages = [...state.tgMessages, ...messages].slice(-MAX_MESSAGES);
+          rebuildChat();
+          renderPhone();
+          drawSoon();
+        }
+        setTgStatus('on', 'ok');
+      } catch {
+        if (run !== tgRun) return;
+        setTgStatus('lỗi', 'bad');
+        await sleep(3000);
+      }
+    }
+  })();
 }
 
 async function refreshOnce(user = state.user) {
@@ -409,15 +489,29 @@ async function loadPrefs() {
     state.user = normalizeUser(prefs.user ?? state.user) || DEFAULT_USER;
     if (typeof prefs.split === 'boolean') state.split = prefs.split;
     if (['auto', 'text', 'latex'].includes(prefs.renderMode)) state.renderMode = prefs.renderMode;
+    if (prefs.telegram && typeof prefs.telegram === 'object') {
+      state.tg.token = String(prefs.telegram.token ?? '');
+      state.tg.chat = String(prefs.telegram.chat ?? '');
+      state.tg.enabled = Boolean(prefs.telegram.enabled);
+    }
   }
   ui.server.value = state.base;
   ui.username.value = state.user;
   ui.split.checked = state.split;
   ui.renderMode.value = state.renderMode;
+  ui.tgToken.value = state.tg.token;
+  ui.tgChat.value = state.tg.chat;
+  ui.tgEnabled.checked = state.tg.enabled;
 }
 
 async function savePrefs() {
-  const prefs = { base: state.base, user: state.user, split: state.split, renderMode: state.renderMode };
+  const prefs = {
+    base: state.base,
+    user: state.user,
+    split: state.split,
+    renderMode: state.renderMode,
+    telegram: { token: state.tg.token, chat: state.tg.chat, enabled: state.tg.enabled },
+  };
   writeLocalPrefs(prefs);
   try { await gm.storage.set(PREFS_KEY, prefs); } catch { /* storage is optional */ }
 }
@@ -481,6 +575,7 @@ async function boot() {
   await subscribeEvents();
   wireLifecycle();
   connect();
+  startTelegram();
 }
 
 // ---------------------------------------------------------------------------
@@ -495,8 +590,14 @@ function applySettings() {
   state.index = 0;
   ui.server.value = base;
   ui.username.value = user;
+
+  state.tg.token = ui.tgToken.value.trim();
+  state.tg.chat = ui.tgChat.value.trim();
+  state.tg.enabled = ui.tgEnabled.checked;
+
   void savePrefs();
   connect();
+  startTelegram();
 }
 
 async function applyLayout() {
@@ -523,6 +624,11 @@ function wireControls() {
   ui.next.addEventListener('click', () => step(1));
   ui.split.addEventListener('change', () => void applyLayout());
   ui.renderMode.addEventListener('change', () => void applyRenderMode());
+  ui.tgEnabled.addEventListener('change', () => {
+    state.tg.enabled = ui.tgEnabled.checked;
+    void savePrefs();
+    startTelegram();
+  });
 
   for (const input of [ui.server, ui.username]) {
     input.addEventListener('keydown', (event) => { if (event.key === 'Enter') applySettings(); });
@@ -535,7 +641,11 @@ function wireControls() {
     else if (event.key === 'r') void refreshOnce();
   });
 
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !state.live) connect(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { stopTelegram(); return; }
+    if (!state.live) connect();
+    if (state.tg.enabled) startTelegram();
+  });
   window.addEventListener('online', () => { if (!state.live) connect(); });
 }
 
