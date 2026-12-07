@@ -31,6 +31,8 @@ pcheat · 11/11 · p2/2 · LIVE                     status strip
 
 The split can be turned off in the phone UI (`Chia màn hình`) for a full-screen
 deck. `INFO`-style content is plain text, so the answer grid keeps its columns.
+The HUD is frameless: no pane borders are drawn in either render mode, in both
+the bitmap path and the firmware text objects.
 
 ## Deck + message feeds
 

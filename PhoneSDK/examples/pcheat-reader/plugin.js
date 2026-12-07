@@ -176,9 +176,9 @@ function drawNow() {
 
 function drawText(page, status) {
   const chat = state.split
-    ? { id: 3, ...BOX.chat, border: 1, radius: 8, text: `INBOX\n${state.chatLines.length ? state.chatLines.join('\n') : '(trống)'}` }
+    ? { id: 3, ...BOX.chat, border: 0, radius: 0, text: `INBOX\n${state.chatLines.length ? state.chatLines.join('\n') : '(trống)'}` }
     : null;
-  const deck = { id: 1, ...deckBox(), border: 1, radius: 8, text: page };
+  const deck = { id: 1, ...deckBox(), border: 0, radius: 0, text: page };
   const strip = { id: 2, ...BOX.status, border: 0, radius: 0, text: status };
   for (const object of [chat, deck, strip]) {
     if (!object) continue;

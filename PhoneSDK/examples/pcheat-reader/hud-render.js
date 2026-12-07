@@ -83,17 +83,6 @@ function newCanvas(width, height) {
   return canvas;
 }
 
-function line(ctx, x1, y, x2) {
-  ctx.beginPath();
-  ctx.moveTo(x1, y + 0.5);
-  ctx.lineTo(x2, y + 0.5);
-  ctx.stroke();
-}
-
-function border(ctx, rect) {
-  ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width - 1, rect.height - 1);
-}
-
 /** Draw "INBOX" + up to four message lines inside the chat rectangle. */
 function drawChat(ctx, rect, chatLines) {
   if (!rect) return;
@@ -231,8 +220,6 @@ export async function renderHud({ page, chatLines = [], status = '', split = tru
 
   ctx.font = STATUS_FONT;
   ctx.fillText(status, PAD + 2, height - 22);
-
-  for (const rect of [layout.chat, layout.deck]) if (rect) border(ctx, rect);
 
   const image = ctx.getImageData(0, 0, width, height);
   const pixels = gray4Pack(image.data, width, height);
