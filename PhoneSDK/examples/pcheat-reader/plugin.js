@@ -13,6 +13,7 @@
  */
 import { createGMPlugin } from './vendor/gm-plugin-web-sdk.esm.js';
 import {
+  deckUrl,
   formatChat,
   hasMath,
   messagesUrl,
